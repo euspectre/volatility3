@@ -108,7 +108,7 @@ class FDInternal:
 
 
 class Lsof(plugins.PluginInterface, timeliner.TimeLinerInterface):
-    """Lists open files for each processes."""
+    """Lists open files for each process."""
 
     _required_framework_version = (2, 0, 0)
     _version = (2, 1, 0)
