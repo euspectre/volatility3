@@ -78,43 +78,43 @@ class Elfs(plugins.PluginInterface):
         proc_layer = context.layers[layer_name]
         file_handle = None
 
-        elf_object = context.object(
-            elf_table_name + constants.BANG + "Elf",
-            offset=vma.vm_start,
-            layer_name=layer_name,
-        )
+            elf_object = context.object(
+                elf_table_name + constants.BANG + "Elf",
+                offset=vma.vm_start,
+                layer_name=layer_name,
+            )
 
-        if not elf_object.is_valid():
+            if not elf_object.is_valid():
             vollog.debug("ELF object to be dumped is not valid")
-            return None
+                return None
 
-        sections = {}
+            sections = {}
         # TODO: Apply more effort to reconstruct ELF, e.g.: https://github.com/enbarberis/core2ELF64 ?
-        for phdr in elf_object.get_program_headers():
-            try:
-                if phdr.p_type.description != "PT_LOAD":
-                    continue
-            except ValueError:
-                vollog.log(
-                    constants.LOGLEVEL_VVVV,
+            for phdr in elf_object.get_program_headers():
+                try:
+                    if phdr.p_type.description != "PT_LOAD":
+                        continue
+                except ValueError:
+                    vollog.log(
+                        constants.LOGLEVEL_VVVV,
                     f"Skipping unknown ELF program header type: {phdr.p_type}",
-                )
-                continue
+                    )
+                    continue
 
-            start = phdr.p_vaddr
-            size = phdr.p_memsz
-            end = start + size
+                start = phdr.p_vaddr
+                size = phdr.p_memsz
+                end = start + size
 
             # Use complete memory pages for dumping
             # If start isn't a multiple of a page, stick to the highest multiple < start
             # If end isn't a multiple of a page, stick to the lowest multiple > end
-            if start % proc_layer.page_size:
-                start = start & proc_layer.page_mask
+                if start % proc_layer.page_size:
+                    start = start & proc_layer.page_mask
 
-            if end % proc_layer.page_size:
-                end = (end & proc_layer.page_mask) + proc_layer.page_size
+                if end % proc_layer.page_size:
+                    end = (end & proc_layer.page_mask) + proc_layer.page_size
 
-            real_size = end - start
+                real_size = end - start
 
             # Check if ELF has a legitimate size
             if real_size < 0 or real_size > linux_constants.ELF_MAX_EXTRACTION_SIZE:
@@ -122,66 +122,66 @@ class Elfs(plugins.PluginInterface):
 
             sections[start] = real_size
 
-        elf_data = b""
-        for section_start in sorted(sections.keys()):
-            read_size = sections[section_start]
+            elf_data = b""
+            for section_start in sorted(sections.keys()):
+                read_size = sections[section_start]
 
-            buf = proc_layer.read(vma.vm_start + section_start, read_size, pad=True)
+                    buf = proc_layer.read(vma.vm_start + section_start, read_size, pad=True)
             elf_data = elf_data + buf
 
-        file_handle = open_method(
-            f"pid.{task.pid}.{utility.array_to_string(task.comm)}.{vma.vm_start:#x}.dmp"
-        )
-        file_handle.write(elf_data)
+            file_handle = open_method(
+                f"pid.{task.pid}.{utility.array_to_string(task.comm)}.{vma.vm_start:#x}.dmp"
+            )
+            file_handle.write(elf_data)
 
-        return file_handle
+            return file_handle
 
     def _generator(self, tasks):
         elf_table_name = intermed.IntermediateSymbolTable.create(
             self.context, self.config_path, "linux", "elf", class_types=elf.class_types
         )
         for task in tasks:
-            proc_layer_name = task.add_process_layer()
-            if not proc_layer_name:
-                continue
-
-            proc_layer = self.context.layers[proc_layer_name]
-
-            name = utility.array_to_string(task.comm)
-
-            for vma in task.mm.get_vma_iter():
-                hdr = proc_layer.read(vma.vm_start, 4, pad=True)
-                if hdr != b"\x7fELF":
+                proc_layer_name = task.add_process_layer()
+                if not proc_layer_name:
                     continue
 
-                path = vma.get_name(self.context, task)
+                proc_layer = self.context.layers[proc_layer_name]
 
-                file_output = "Disabled"
-                if self.config["dump"]:
-                    file_handle = self.elf_dump(
-                        self.context,
-                        proc_layer_name,
-                        elf_table_name,
-                        vma,
-                        task,
-                        self.open,
-                    )
-                    file_output = "Error outputting file"
-                    if file_handle:
-                        file_handle.close()
-                        file_output = str(file_handle.preferred_filename)
+                name = utility.array_to_string(task.comm)
 
-                yield (
-                    0,
-                    (
-                        task.pid,
-                        name,
-                        format_hints.Hex(vma.vm_start),
-                        format_hints.Hex(vma.vm_end),
+                for vma in task.mm.get_vma_iter():
+                        hdr = proc_layer.read(vma.vm_start, 4, pad=True)
+                        if hdr != b"\x7fELF":
+                            continue
+
+                        path = vma.get_name(self.context, task)
+
+                        file_output = "Disabled"
+                        if self.config["dump"]:
+                            file_handle = self.elf_dump(
+                                self.context,
+                                proc_layer_name,
+                                elf_table_name,
+                                vma,
+                                task,
+                                self.open,
+                            )
+                            file_output = "Error outputting file"
+                            if file_handle:
+                                file_handle.close()
+                                file_output = str(file_handle.preferred_filename)
+
+                        yield (
+                            0,
+                            (
+                                task.pid,
+                                name,
+                                format_hints.Hex(vma.vm_start),
+                                format_hints.Hex(vma.vm_end),
                         path or renderers.NotAvailableValue(),
-                        file_output,
-                    ),
-                )
+                                file_output,
+                            ),
+                        )
 
     def run(self):
         filter_func = pslist.PsList.create_pid_filter(self.config.get("pid", None))
