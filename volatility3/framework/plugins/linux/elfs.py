@@ -78,63 +78,63 @@ class Elfs(plugins.PluginInterface):
         proc_layer = context.layers[layer_name]
         file_handle = None
 
-            elf_object = context.object(
-                elf_table_name + constants.BANG + "Elf",
-                offset=vma.vm_start,
-                layer_name=layer_name,
-            )
+        elf_object = context.object(
+            elf_table_name + constants.BANG + "Elf",
+            offset=vma.vm_start,
+            layer_name=layer_name,
+        )
 
-            if not elf_object.is_valid():
+        if not elf_object.is_valid():
             vollog.debug("ELF object to be dumped is not valid")
-                return None
+            return None
 
-            sections = {}
-        # TODO: Apply more effort to reconstruct ELF, e.g.: https://github.com/enbarberis/core2ELF64 ?
-            for phdr in elf_object.get_program_headers():
-                try:
-                    if phdr.p_type.description != "PT_LOAD":
-                        continue
-                except ValueError:
-                    vollog.log(
-                        constants.LOGLEVEL_VVVV,
-                    f"Skipping unknown ELF program header type: {phdr.p_type}",
-                    )
+        sections = {}
+    # TODO: Apply more effort to reconstruct ELF, e.g.: https://github.com/enbarberis/core2ELF64 ?
+        for phdr in elf_object.get_program_headers():
+            try:
+                if phdr.p_type.description != "PT_LOAD":
                     continue
+            except ValueError:
+                vollog.log(
+                    constants.LOGLEVEL_VVVV,
+                f"Skipping unknown ELF program header type: {phdr.p_type}",
+                )
+                continue
 
-                start = phdr.p_vaddr
-                size = phdr.p_memsz
-                end = start + size
+            start = phdr.p_vaddr
+            size = phdr.p_memsz
+            end = start + size
 
-            # Use complete memory pages for dumping
-            # If start isn't a multiple of a page, stick to the highest multiple < start
-            # If end isn't a multiple of a page, stick to the lowest multiple > end
-                if start % proc_layer.page_size:
-                    start = start & proc_layer.page_mask
+        # Use complete memory pages for dumping
+        # If start isn't a multiple of a page, stick to the highest multiple < start
+        # If end isn't a multiple of a page, stick to the lowest multiple > end
+            if start % proc_layer.page_size:
+                start = start & proc_layer.page_mask
 
-                if end % proc_layer.page_size:
-                    end = (end & proc_layer.page_mask) + proc_layer.page_size
+            if end % proc_layer.page_size:
+                end = (end & proc_layer.page_mask) + proc_layer.page_size
 
-                real_size = end - start
+            real_size = end - start
 
-            # Check if ELF has a legitimate size
-            if real_size < 0 or real_size > linux_constants.ELF_MAX_EXTRACTION_SIZE:
-                raise ValueError(f"The claimed size of the ELF is invalid: {real_size}")
+        # Check if ELF has a legitimate size
+        if real_size < 0 or real_size > linux_constants.ELF_MAX_EXTRACTION_SIZE:
+            raise ValueError(f"The claimed size of the ELF is invalid: {real_size}")
 
-            sections[start] = real_size
+        sections[start] = real_size
 
-            elf_data = b""
-            for section_start in sorted(sections.keys()):
-                read_size = sections[section_start]
+        elf_data = b""
+        for section_start in sorted(sections.keys()):
+            read_size = sections[section_start]
 
-                    buf = proc_layer.read(vma.vm_start + section_start, read_size, pad=True)
-            elf_data = elf_data + buf
+        buf = proc_layer.read(vma.vm_start + section_start, read_size, pad=True)
+        elf_data = elf_data + buf
 
-            file_handle = open_method(
-                f"pid.{task.pid}.{utility.array_to_string(task.comm)}.{vma.vm_start:#x}.dmp"
-            )
-            file_handle.write(elf_data)
+        file_handle = open_method(
+            f"pid.{task.pid}.{utility.array_to_string(task.comm)}.{vma.vm_start:#x}.dmp"
+        )
+        file_handle.write(elf_data)
 
-            return file_handle
+        return file_handle
 
     def _generator(self, tasks):
         elf_table_name = intermed.IntermediateSymbolTable.create(
