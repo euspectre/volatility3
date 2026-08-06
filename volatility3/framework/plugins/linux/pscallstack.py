@@ -109,7 +109,7 @@ class PsCallStack(plugins.PluginInterface):
         task_top_of_stack = task_base_of_stack + thread_size
 
         byte_order = task.files.vol.data_format.byteorder
-        rsp_start = task.thread.sp
+        rsp_start = task.thread.cpu_context.sp
         if not (task_base_of_stack <= rsp_start < task_top_of_stack):
             raise exceptions.VolatilityException(
                 f"Invalid stack pointer {rsp_start:#x} for task {task.pid}"
